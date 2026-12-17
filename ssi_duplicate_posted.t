@@ -80,9 +80,13 @@ $t->run()->waitforsocket('127.0.0.1:' . port(8081));
 # filter.  With a static file as an include, this caused "header already
 # sent" alerts.
 
+TODO: {
+local $TODO = 'not yet', $t->todo_alerts()
+	unless $t->has_version('1.31.4');
+
 like(http_get('/'), qr/firstsecond/m, 'ssi');
 
-$t->todo_alerts() unless $t->has_version('1.31.4');
+}
 
 ###############################################################################
 
