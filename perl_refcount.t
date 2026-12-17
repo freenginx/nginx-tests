@@ -144,6 +144,8 @@ $t->run();
 ###############################################################################
 
 TODO: {
+todo_skip 'might coredump', 4 unless $t->has_version('1.31.3')
+	or $ENV{TEST_NGINX_UNSAFE};
 local $TODO = 'not yet' unless $t->has_version('1.31.3');
 
 # $r->sleep() handler from an eval() might be freed by perl,
@@ -171,9 +173,9 @@ like(http_get('/redirect'), qr/works/, 'perl redirect in eval');
 }
 
 TODO: {
-local $TODO = 'not yet' unless $t->has_version('1.31.3');
 todo_skip 'might coredump', 2 unless $t->has_version('1.31.3')
 	or $ENV{TEST_NGINX_UNSAFE};
+local $TODO = 'not yet' unless $t->has_version('1.31.3');
 
 # the $r request object might be preserved by the code,
 # and usage of such invalid request objects needs to be prevented;
@@ -191,10 +193,17 @@ like(http_get('/bless'), qr/500 Internal/, 'invalid request object');
 }
 
 TODO: {
-local $TODO = 'not yet' unless $t->has_version('1.31.4');
+local $TODO = 'not yet' unless $t->has_version('1.31.4')
+	or not $t->has_version('1.31.3');
 
 like(http_get('/print_changed'), qr/works changed/,
 	'perl print scalar changed');
+
+}
+
+TODO: {
+local $TODO = 'not yet' unless $t->has_version('1.31.4');
+
 like(http_get('/print_readonly_changed'), qr/works changed/,
 	'perl print scalar readonly changed');
 
