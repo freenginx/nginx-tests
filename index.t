@@ -165,7 +165,8 @@ like(http_get('/map/test-long-uri/'), qr!X-URI: /index.html\x0d($).*body!ms,
 }
 
 TODO: {
-local $TODO = 'not yet' unless $t->has_version('1.31.3');
+local $TODO = 'not yet', $t->todo_valgrind()
+	unless $t->has_version('1.31.3');
 
 like(http_get('/shrink/'), qr!X-URI: /shrink/index.html\x0d?($).*body!ms,
 	'index and map with shrink side effect');

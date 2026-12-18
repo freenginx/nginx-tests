@@ -40,7 +40,6 @@ sub new {
 	bless $self;
 
 	$self->{_pid} = $$;
-	$self->{_alerts} = 1;
 
 	$self->{_testdir} = tempdir(
 		'nginx-test-XXXXXXXXXX',
@@ -67,7 +66,8 @@ sub DESTROY {
 	$self->stop_daemons();
 
 	if (Test::More->builder->expected_tests) {
-		local $Test::Nginx::TODO = 'alerts' unless $self->{_alerts};
+		local $Test::Nginx::TODO = 'alerts'
+			if $self->{_todo_alerts};
 
 		my @alerts = $self->read_file('error.log') =~ /.+\[alert\].+/gm;
 
@@ -84,11 +84,15 @@ sub DESTROY {
 	}
 
 	if (Test::More->builder->expected_tests) {
+		local $Test::Nginx::TODO = 'sanitizer'
+			if $self->{_todo_sanitizer};
 		my $errors = $self->grep_file('error.log', 'Sanitizer');
 		Test::More::is($errors, '', 'no sanitizer errors');
 	}
 
 	if (Test::More->builder->expected_tests && $ENV{TEST_NGINX_VALGRIND}) {
+		local $Test::Nginx::TODO = 'valgrind'
+			if $self->{_todo_valgrind};
 		my $errors = $self->grep_file('valgrind.log', qr/^==\d+== .+/m);
 		Test::More::is($errors, '', 'no valgrind errors');
 	}
@@ -381,9 +385,19 @@ sub plan($) {
 
 sub todo_alerts() {
 	my ($self) = @_;
+	$self->{_todo_alerts} = 1;
+	return $self;
+}
 
-	$self->{_alerts} = 0;
+sub todo_sanitizer() {
+	my ($self) = @_;
+	$self->{_todo_sanitizer} = 1;
+	return $self;
+}
 
+sub todo_valgrind() {
+	my ($self) = @_;
+	$self->{_todo_valgrind} = 1;
 	return $self;
 }
 
