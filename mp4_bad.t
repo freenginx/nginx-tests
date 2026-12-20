@@ -23,7 +23,7 @@ use Test::Nginx;
 select STDERR; $| = 1;
 select STDOUT; $| = 1;
 
-my $t = Test::Nginx->new()->has(qw/http mp4/)->plan(4)
+my $t = Test::Nginx->new()->has(qw/http mp4/)->plan(5)
 	->write_file_expand('nginx.conf', <<'EOF');
 
 %%TEST_GLOBALS%%
@@ -44,6 +44,11 @@ http {
             mp4;
             mp4_start_key_frame on;
             postpone_output 0;
+        }
+
+        location /bad_moov_truncated.mp4 {
+            mp4;
+            mp4_buffer_size 233;
         }
     }
 }
@@ -168,10 +173,62 @@ my $bad_entries_offbyone = <<'EOF';
 00000000:  00 00 00 00 00 00 00 00                           |........|
 EOF
 
+# moov atom with truncated atom header at the end causes loading
+# additional data into the buffer, and subsequent mdhd update
+# might cause up to 7 bytes buffer overwrite
+
+my $bad_moov_truncated = <<'EOF';
+00000000:  00 00 00 1c 66 74 79 70  69 73 6f 6d 00 00 02 00  |....ftypisom....|
+00000000:  69 73 6f 6d 69 73 6f 32  6d 70 34 31              |isomiso2mp41|
+00000000:  00 00 00 08 6d 64 61 74                           |....mdat|
+00000000:  00 00 00 c5 6d 6f 6f 76                           |....moov|
+00000000:  00 00 00 bc 74 72 61 6b                           |....trak|
+00000000:  00 00 00 b4 6d 64 69 61                           |....mdia|
+00000000:  00 00 00 8c 6d 69 6e 66                           |....minf|
+00000000:  00 00 00 84 73 74 62 6c                           |....stbl|
+00000000:  00 00 00 18 73 74 74 73  00 00 00 00 00 00 00 01  |....stts........|
+00000000:  ff ff ff ff 00 00 00 01                           |........|
+00000000:  00 00 00 28 73 74 73 63  00 00 00 00 00 00 00 01  |....stsc........|
+00000000:  00 00 00 01 00 00 00 01  00 00 00 00              |............|
+00000000:  00 ff ff ff 00 00 00 ff  00 00 00 00              |............|
+00000000:  00 00 00 14 73 74 73 7a  00 00 00 00 00 00 05 a9  |....stsz........|
+00000000:  00 00 03 3b                                       |....|
+00000000:  00 00 00 28 73 74 63 6f  00 00 00 00 00 00 00 03  |....stco........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 20 6d 64 68 64  00 00 00 00              |....mdhd....|
+00000000:  00 00 00 00 00 00 00 00  00 00 03 e8 ff ff ff ff  |................|
+00000000:  00 00 00 00                                       |....|
+00000000:  00 00 00 00 66 74 79 70  69 73 6f 6d 00 00 02 00  |....ftypisom....|
+00000000:  69 73 6f 6d 69 73 6f 32  6d 70 34 31              |isomiso2mp41|
+00000000:  00 00 00 08 6d 64 61 74                           |....mdat|
+00000000:  00 00 00 c5 6d 6f 6f 76                           |....moov|
+00000000:  00 00 00 bc 74 72 61 6b                           |....trak|
+00000000:  00 00 00 b4 6d 64 69 61                           |....mdia|
+00000000:  00 00 00 8c 6d 69 6e 66                           |....minf|
+00000000:  00 00 00 84 73 74 62 6c                           |....stbl|
+00000000:  00 00 00 18 73 74 74 73  00 00 00 00 00 00 00 01  |....stts........|
+00000000:  ff ff ff ff 00 00 00 01                           |........|
+00000000:  00 00 00 28 73 74 73 63  00 00 00 00 00 00 00 01  |....stsc........|
+00000000:  00 00 00 01 00 00 00 01  00 00 00 00              |............|
+00000000:  00 ff ff ff 00 00 00 ff  00 00 00 00              |............|
+00000000:  00 00 00 14 73 74 73 7a  00 00 00 00 00 00 05 a9  |....stsz........|
+00000000:  00 00 03 3b                                       |....|
+00000000:  00 00 00 28 73 74 63 6f  00 00 00 00 00 00 00 03  |....stco........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 00 00 00 00 00                           |........|
+00000000:  00 00 00 20 6d 64 68 64  01 00 00 00              |....mdhd....|
+00000000:  00 00 00 00 00 00 00 00  00 00 03 e8 ff ff ff ff  |................|
+00000000:  00 00 00 00                                       |....|
+EOF
+
 $t->write_file('bad_co64.mp4', unhex($bad_co64));
 $t->write_file('bad_key_frame.mp4', unhex($bad_key_frame));
 $t->write_file('bad_entries_overflow.mp4', unhex($bad_entries_overflow));
 $t->write_file('bad_entries_offbyone.mp4', unhex($bad_entries_offbyone));
+$t->write_file('bad_moov_truncated.mp4', unhex($bad_moov_truncated));
 
 $t->run();
 
@@ -192,6 +249,17 @@ like(http_get("/bad_entries_overflow.mp4?start=0.005"), qr/500 Internal/,
 
 like(http_get("/bad_entries_offbyone.mp4?start=0.001"), qr/500 Internal/,
 	'stco entries off-by-one');
+
+}
+
+TODO: {
+todo_skip 'might coredump', 1
+	unless $t->has_version('1.31.7') or $ENV{TEST_NGINX_UNSAFE};
+local $TODO = 'not yet'
+	unless $t->has_version('1.31.7');
+
+like(http_get("/bad_moov_truncated.mp4?start=0.001"), qr/500 Internal/,
+	'moov truncated atom header');
 
 }
 
